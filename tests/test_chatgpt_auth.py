@@ -127,6 +127,18 @@ class Authentication(unittest.TestCase):
             with self.assertRaisesRegex(auth.ChatGPTError, "login"):
                 auth.Account().access_token()
 
+    def test_host_id_and_profile_locks_are_distinct(self):
+        with patch.dict(os.environ, ITER_CHATGPT_PROFILE="host-id"):
+            other = auth.Account()
+            with other.lock:
+                self.assertEqual(other._host_id(), self.account._host_id())
+
+    def test_malformed_profile_is_not_used_or_overwritten(self):
+        self.account.path.write_text('{"client_id":"issued","session":{"access_token":"private"}}')
+        with self.assertRaisesRegex(auth.ChatGPTError, "Invalid ChatGPT profile"):
+            self.account.access_token()
+        self.assertIn("private", self.account.path.read_text())
+
     def test_different_identity_does_not_replace_active_session(self):
         self.save_session()
         original = self.account.read()

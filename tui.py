@@ -1687,7 +1687,10 @@ def llm_complete(duration, response):
         in_tokens = getattr(usage, "prompt_tokens", None)
         out_tokens = getattr(usage, "completion_tokens", None)
         if in_tokens is not None or out_tokens is not None:
-            tokens = f" · tokens {in_tokens or '?'} → {out_tokens or '?'}"
+            tokens = f" · tokens {in_tokens if in_tokens is not None else '?'} → {out_tokens if out_tokens is not None else '?'}"
+            cached = getattr(getattr(usage, "prompt_tokens_details", None), "cached_tokens", None)
+            if cached is not None:
+                tokens += f" · {cached} cached input"
     try:
         calls = len(response.choices[0].message.tool_calls or [])
     except (AttributeError, IndexError, TypeError):

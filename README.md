@@ -16,14 +16,89 @@ Requirements:
 
 - Python 3 with the [OpenAI Python package](https://github.com/openai/openai-python#installation)
 - Git 2.23 or later
-- An OpenAI-compatible API endpoint, such as [OpenRouter](https://openrouter.ai), OpenAI, or a local server
+- A ChatGPT account with plan access, or an OpenAI-compatible API endpoint such as [OpenRouter](https://openrouter.ai), OpenAI, or a local server
 
 ```sh
-git clone https://github.com/patham9/iter.git
+git clone --branch chatgpt-subscription https://github.com/astroseger/iter.git
 cd iter
 ```
 
 ## Running
+
+### ChatGPT subscription
+
+Iter supports [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source)
+for eligible accounts. Sign-in registers Iter with the selected ChatGPT account and
+workspace. Grant permission to use your plan when prompted. Eligible requests count
+toward your plan limits or credits. [Manage usage in ChatGPT](https://chatgpt.com/settings/usage).
+
+From this checkout, install the optional dependencies and sign in once.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install -r requirements-chatgpt.txt
+python3 iter.py login
+python3 iter.py status
+python3 iter.py models
+```
+
+Choose an ID printed by `models`. The example below assumes your account lists
+`gpt-6.1-sol` and the model supports high reasoning effort.
+
+```sh
+export LLM_PROVIDER=chatgpt
+export LLM_MODEL=gpt-6.1-sol
+export REASONING_EFFORT=high
+python3 iter.py
+```
+
+Iter runs continuously and can make requests even when you have no pending
+task. Use Ctrl+C to stop it. Signing in alone leaves the default provider
+unchanged. To switch back, unset `LLM_PROVIDER` and set the model and
+endpoint for your API provider. Iter reuses the current directory's
+`experience.json`, memory and tools across restarts and provider changes.
+Use separate working copies when you want to keep conversations apart.
+
+- `python3 iter.py login --no-browser --port 1455` prints a URL for manual sign-in. The callback
+  listens on `127.0.0.1`. For SSH, forward that port from the browser machine
+  with `ssh -L 1455:127.0.0.1:1455 HOST` before starting login on the remote host.
+- `status` shows the saved profile and grant locally. `models` fetches the
+  account's current model list. Neither command runs the agent.
+- `logout` revokes the profile's refresh token and clears local tokens. It
+  retains the registration for future sign-ins. You can also disconnect Iter
+  in ChatGPT settings.
+
+| Variable | Default | ChatGPT behaviour |
+|---|---|---|
+| `LLM_MODEL` | Required | Plain model ID from `python3 iter.py models` |
+| `REASONING_EFFORT` | Model default | Optional effort supported by the model |
+| `LLM_BACKUP_MODEL` | Unset | Another model on the same plan for refusals or empty responses |
+| `ITER_CHATGPT_HOME` | `~/.config/iter` | Directory for the host ID, profile credentials and locks |
+| `ITER_CHATGPT_PROFILE` | `default` | Profile name, with letters, digits, underscores and hyphens allowed |
+
+Set the same profile and home for account commands and inference. To authorize
+another account or workspace, select a new profile name and run `login`.
+Each profile has its own OAuth grant. Iter refreshes credentials automatically
+and serializes updates when processes share a profile.
+
+**Protect your credentials.** Keep the profile directory outside the checkout.
+Token files use owner-only permissions on Unix. Local tools run with your OS
+permissions and can access files readable by your user. Use a dedicated, trusted
+environment for Iter and only run tools you trust.
+
+ChatGPT mode uses the [streaming Responses API](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)
+at `https://api.openai.com/v1/responses` with `store=false`. It ignores
+`BASE_URL`, `AI_API_KEY`, `OPENAI_API_KEY` and `MAX_TOKENS`. The
+[plan API](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)
+does not accept an output token limit. Tool results enter the next request
+through Iter's usual local history. The displayed input count includes cached
+tokens. Plan errors stop inference without switching to API billing.
+
+Run the tests offline with `python3 -m unittest discover -s tests -v`.
+They use temporary profiles, a local callback and simulated model responses.
+
+### OpenAI-compatible API (default)
 
 ```sh
 export BASE_URL="https://openrouter.ai/api/v1"     # OpenAI-compatible endpoint
@@ -38,6 +113,7 @@ Commonly used settings:
 
 | Variable | Default | Description |
 |---|---|---|
+| `LLM_PROVIDER` | `openai` | `openai` for an OpenAI-compatible endpoint or `chatgpt` for subscription access |
 | `LLM_MODEL` | `mlx-community/gemma-4-26b-a4b-it-4bit` | Primary model |
 | `LLM_BACKUP_MODEL` | (none) | Used if the primary model refuses a request |
 | `BASE_URL` | `http://192.168.64.1:2277/v1` | API endpoint URL |

@@ -9,5 +9,6 @@ memory/
 *.sock
 *.log
 .env
+.venv/
 .DS_Store
 openrouterrun.sh

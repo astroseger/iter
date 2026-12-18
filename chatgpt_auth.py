@@ -153,10 +153,16 @@ class Account:
 
     def _host_id(self):
         path = self.path.parent / "host-id"
-        with FileLock(str(path) + ".lock", timeout=10):
+        with FileLock(str(path.parent / ".host-id.lock"), timeout=10):
             if not path.exists():
                 _write(path, uuid.uuid4().urn)
-            return json.loads(path.read_text(encoding="utf-8"))
+            try:
+                host_id = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(host_id, str) and uuid.UUID(host_id).urn == host_id:
+                    return host_id
+            except ValueError:
+                pass
+            raise ChatGPTError(f"Invalid ChatGPT host ID in {path}.")
 
     def read(self):
         try:
@@ -165,8 +171,9 @@ class Account:
             return {}
         except ValueError:
             raise ChatGPTError(f"Invalid ChatGPT profile {self.profile}.") from None
-        if (not isinstance(data, dict) or not data.get("client_id")
-                or not isinstance(data.get("session", {}), dict)):
+        if (not isinstance(data, dict) or not isinstance(data.get("client_id"), str)
+                or data["client_id"] in ("", REGISTER) or not isinstance(data.get("session", {}), dict)
+                or ("session" in data and not isinstance(data["session"].get("scope"), str))):
             raise ChatGPTError(f"Invalid ChatGPT profile {self.profile}.")
         return data
 
@@ -206,12 +213,12 @@ class Account:
     def _check_plan(session):
         if not session:
             raise ChatGPTError("Sign in first with 'python3 iter.py login'.")
-        if (not isinstance(session.get("scope"), str) or not isinstance(session.get("expires_at"), (int, float))
+        if (not isinstance(session.get("expires_at"), (int, float))
                 or not isinstance(session.get("access_token"), str) or not session["access_token"]):
             raise ChatGPTError("Invalid ChatGPT session. Run 'python3 iter.py login'.")
         if PLAN not in session["scope"].split():
             raise ChatGPTError("Run 'python3 iter.py login' and allow Iter to use your ChatGPT plan.")
-        if not session.get("refresh_token"):
+        if not isinstance(session.get("refresh_token"), str) or not session["refresh_token"]:
             raise ChatGPTError("Missing refresh token. Run 'python3 iter.py login' again.")
 
     def access_token(self, *, rejected=None):
